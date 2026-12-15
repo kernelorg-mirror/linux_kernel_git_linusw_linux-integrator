@@ -11,6 +11,9 @@
 #define RTL8366RB_NUM_LEDGROUPS		4
 #define RTL8366RB_PHY_ADDR_MAX		31
 
+#define RTL8366RB_SGCR			0x0000
+#define RTL8366RB_SGCR_QOS_EN		BIT(15)
+
 /* LED control registers */
 /* The LED blink rate is global; it is used by all triggers in all groups. */
 #define RTL8366RB_LED_BLINKRATE_REG		0x0430

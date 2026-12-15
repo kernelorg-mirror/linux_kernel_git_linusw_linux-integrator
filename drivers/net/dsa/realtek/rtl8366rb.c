@@ -28,11 +28,11 @@
 #include "realtek-smi.h"
 #include "realtek-mdio.h"
 #include "rtl83xx.h"
+#include "rtl83xx-qos.h"
 #include "rtl8366rb.h"
 #include "rtl8366rb-qos.h"
 
 /* Switch Global Configuration register */
-#define RTL8366RB_SGCR				0x0000
 #define RTL8366RB_SGCR_EN_BC_STORM_CTRL		BIT(0)
 #define RTL8366RB_SGCR_MAX_LENGTH(a)		((a) << 4)
 #define RTL8366RB_SGCR_MAX_LENGTH_MASK		RTL8366RB_SGCR_MAX_LENGTH(0x3)
@@ -275,7 +275,6 @@
 #define RTL8366RB_BDTH_REG_DEFAULT	16383
 
 /* QOS */
-#define RTL8366RB_QOS			BIT(15)
 /* Include/Exclude Preamble and IFG (20 bytes). 0:Exclude, 1:Include. */
 #define RTL8366RB_QOS_DEFAULT_PREIFG	1
 
@@ -1115,6 +1114,10 @@ static int rtl8366rb_setup(struct dsa_switch *ds)
 	}
 
 	ret = rtl8366rb_reset_vlan(priv);
+	if (ret)
+		return ret;
+
+	ret = rtl8366rb_qos_init(priv);
 	if (ret)
 		return ret;
 
@@ -2234,6 +2237,13 @@ static const struct dsa_switch_ops rtl8366rb_switch_ops = {
 	.port_fast_age = rtl8366rb_port_fast_age,
 	.port_change_mtu = rtl8366rb_change_mtu,
 	.port_max_mtu = rtl8366rb_max_mtu,
+	.port_get_default_prio = rtl83xx_port_get_default_prio,
+	.port_set_default_prio = rtl83xx_port_set_default_prio,
+	.port_get_apptrust = rtl83xx_port_get_apptrust,
+	.port_set_apptrust = rtl83xx_port_set_apptrust,
+	.port_get_dscp_prio = rtl83xx_port_get_dscp_prio,
+	.port_add_dscp_prio = rtl83xx_port_add_dscp_prio,
+	.port_del_dscp_prio = rtl83xx_port_del_dscp_prio,
 	.port_hsr_join = dsa_port_simple_hsr_join,
 	.port_hsr_leave = dsa_port_simple_hsr_leave,
 };
@@ -2244,6 +2254,13 @@ static const struct realtek_ops rtl8366rb_ops = {
 	.port_add_isolation = rtl8366rb_port_add_isolation,
 	.port_remove_isolation = rtl8366rb_port_remove_isolation,
 	.port_set_learning = rtl8366rb_port_set_learning,
+	.qos_get_port_prio = rtl8366rb_qos_get_port_prio,
+	.qos_set_port_prio = rtl8366rb_qos_set_port_prio,
+	.qos_set_pcp_prio = rtl8366rb_qos_set_pcp_prio,
+	.qos_get_dscp_prio = rtl8366rb_qos_get_dscp_prio,
+	.qos_set_dscp_prio = rtl8366rb_qos_set_dscp_prio,
+	.qos_set_apptrust = rtl8366rb_qos_set_apptrust,
+	.qos_get_apptrust = rtl8366rb_qos_get_apptrust,
 	.phy_read	= rtl8366rb_phy_read,
 	.phy_write	= rtl8366rb_phy_write,
 };
