@@ -145,6 +145,9 @@ struct realtek_ops {
 	 */
 	int	(*qos_set_port_prio)(struct realtek_priv *priv, int port,
 				     u8 iprio, u8 untag_pcp);
+	/* PCP and DSCP mappings are switch-wide. Drivers exposing DSCP APP
+	 * updates must set ds->dscp_prio_mapping_is_global.
+	 */
 	int	(*qos_set_pcp_prio)(struct realtek_priv *priv, u8 pcp,
 				    u8 iprio);
 	int	(*qos_get_dscp_prio)(struct realtek_priv *priv, u8 dscp);

@@ -13,6 +13,7 @@
 #include <linux/build_bug.h>
 #include <linux/dcbnl.h>
 #include <linux/errno.h>
+#include <net/dcbnl.h>
 #include <net/dscp.h>
 #include <net/dsa.h>
 #include <net/ieee8021q.h>
@@ -152,6 +153,83 @@ int rtl83xx_port_get_dscp_prio(struct dsa_switch *ds, int port, u8 dscp)
 	return ieee8021q_tt_to_pcp(tt);
 }
 EXPORT_SYMBOL_NS_GPL(rtl83xx_port_get_dscp_prio, "REALTEK_DSA");
+
+/**
+ * rtl83xx_port_add_dscp_prio() - update a switch-wide DSCP APP mapping
+ * @ds: DSA switch instance
+ * @port: User port receiving the APP update; the hardware table is global
+ * @dscp: Differentiated Services Code Point, from 0 to 63
+ * @prio: Highest configured IEEE 802.1p APP priority, from 0 to 7
+ *
+ * Convert the priority selected by DSA to an internal IEEE 802.1Q traffic
+ * type before programming the backend's global DSCP table.
+ *
+ * Context: Process context. The caller serializes DCB APP updates.
+ * Return: Zero on success or a negative error number.
+ */
+int rtl83xx_port_add_dscp_prio(struct dsa_switch *ds, int port, u8 dscp,
+			       u8 prio)
+{
+	struct realtek_priv *priv = ds->priv;
+	int tt;
+
+	if (!priv->ops->qos_set_dscp_prio)
+		return -EOPNOTSUPP;
+	if (dscp >= DSCP_MAX || prio >= IEEE_8021Q_MAX_PRIORITIES)
+		return -EINVAL;
+
+	tt = ieee8021q_pcp_to_tt(prio);
+	if (tt < 0)
+		return tt;
+
+	return priv->ops->qos_set_dscp_prio(priv, dscp, tt);
+}
+EXPORT_SYMBOL_NS_GPL(rtl83xx_port_add_dscp_prio, "REALTEK_DSA");
+
+/**
+ * rtl83xx_port_del_dscp_prio() - update a DSCP mapping after APP deletion
+ * @ds: DSA switch instance
+ * @port: User port whose remaining APP entries determine the mapping
+ * @dscp: Differentiated Services Code Point, from 0 to 63
+ * @prio: Removed IEEE 802.1p priority; the remaining APP table is consulted
+ *
+ * DSA must remove the APP entry before calling this helper. Program the
+ * highest remaining APP priority, converted to an IEEE 802.1Q traffic type.
+ * If no APP remains, restore the IETF mapping used at initialization.
+ *
+ * Context: Process context. The caller serializes DCB APP updates.
+ * Return: Zero on success or a negative error number.
+ */
+int rtl83xx_port_del_dscp_prio(struct dsa_switch *ds, int port, u8 dscp,
+			       u8 prio)
+{
+	struct dcb_app app = {
+		.selector = IEEE_8021QAZ_APP_SEL_DSCP,
+		.protocol = dscp,
+	};
+	struct realtek_priv *priv = ds->priv;
+	unsigned long mask = 0;
+	int tt;
+
+	if (!priv->ops->qos_set_dscp_prio)
+		return -EOPNOTSUPP;
+	if (dscp >= DSCP_MAX)
+		return -EINVAL;
+
+	/* DSA has already removed the entry. Keep the highest remaining APP
+	 * priority, including when userspace replaces an existing mapping.
+	 * With no APP left, restore the same mapping used at initialization.
+	 */
+	if (IS_ENABLED(CONFIG_DCB))
+		mask = dcb_ieee_getapp_mask(dsa_to_port(ds, port)->user, &app);
+	tt = mask ? ieee8021q_pcp_to_tt(__fls(mask)) :
+		    ietf_dscp_to_ieee8021q_tt(dscp);
+	if (tt < 0)
+		return tt;
+
+	return priv->ops->qos_set_dscp_prio(priv, dscp, tt);
+}
+EXPORT_SYMBOL_NS_GPL(rtl83xx_port_del_dscp_prio, "REALTEK_DSA");
 
 int rtl83xx_port_get_apptrust(struct dsa_switch *ds, int port, u8 *sel,
 			      int *nsel)
